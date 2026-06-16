@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>PillSnap</title>
+<style>
+  :root {
+    --green: #2e7d32;
+    --red: #c62828;
+    --yellow: #f57f17;
+    --blue: #1565c0;
+    --bg: #f5f5f5;
+    --card: #ffffff;
+    --text: #1a1a1a;
+    --muted: #666;
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 20px;
+    min-height: 100vh;
+    padding-bottom: 90px;
+  }
+  h1 { font-size: 28px; font-weight: 700; }
+  h2 { font-size: 24px; font-weight: 700; }
+  h3 { font-size: 20px; font-weight: 600; }
+
+  /* NAV */
+  nav {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    background: #fff;
+    border-top: 2px solid #ddd;
+    display: flex;
+    z-index: 100;
+  }
+  nav button {
+    flex: 1; padding: 14px 4px 10px;
+    background: none; border: none; cursor: pointer;
+    font-size: 11px; font-weight: 600; color: var(--muted);
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+  }
+  nav button.active { color: var(--blue); }
+  nav button svg { width: 28px; height: 28px; }
+
+  /* PAGES */
+  .page { display: none; padding: 20px; max-width: 600px; margin: 0 auto; }
+  .page.active { display: block; }
+
+  /* HEADER BAR */
+  .page-header {
+    background: var(--blue);
+    color: #fff;
+    padding: 18px 20px;
+    margin: -20px -20px 20px;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .page-header h1 { color: #fff; }
+
+  /* CARDS */
+  .card {
+    background: var(--card);
+    border-radius: var(--radius);
+    padding: 20px;
+    margin-bottom: 16px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.08);
+  }
+
+  /* BUTTONS */
+  .btn {
+    display: block; width: 100%;
+    padding: 18px;
+    border: none; border-radius: var(--radius);
+    font-size: 20px; font-weight: 700; cursor: pointer;
+    text-align: center;
+    transition: opacity .15s;
+  }
+  .btn:active { opacity: .8; }
+  .btn-blue  { background: var(--blue);  color: #fff; }
+  .btn-green { background: var(--green); color: #fff; }
+  .btn-red   { background: var(--red);   color: #fff; }
+  .btn-gray  { background: #e0e0e0; color: #333; }
+  .btn + .btn { margin-top: 12px; }
+
+  /* SCAN PAGE */
+  #preview-wrap {
+    position: relative;
+    border-radius: var(--radius);
+    overflow: hidden;
+    background: #000;
+    margin-bottom: 16px;
+    min-height: 240px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #preview-wrap img, #preview-wrap video {
+    width: 100%; max-height: 340px; object-fit: contain; display: block;
+  }
+  #preview-placeholder {
+    color: #aaa; font-size: 18px; text-align: center; padding: 40px;
+  }
+  #preview-placeholder svg { width: 64px; height: 64px; margin-bottom: 12px; display: block; margin: 0 auto 12px; }
+  .btn-row { display: flex; gap: 12px; }
+  .btn-row .btn { flex: 1; }
+
+  /* RESULT CARD */
+  #result-card { display: none; }
+  .result-status {
+    text-align: center; padding: 16px;
+    border-radius: 12px; font-size: 24px; font-weight: 800; margin-bottom: 16px;
+  }
+  .status-ok    { background: #e8f5e9; color: var(--green); }
+  .status-wrong { background: #ffebee; color: var(--red); }
+  .status-miss  { background: #fff3e0; color: var(--yellow); }
+  .result-detail { font-size: 18px; line-height: 1.6; }
+  .result-detail strong { font-size: 20px; }
+  .ai-raw { font-size: 15px; color: var(--muted); margin-top: 12px; background: #f5f5f5; padding: 10px; border-radius: 8px; }
+
+  /* LOADING */
+  #loading-overlay {
+    display: none; position: fixed; inset: 0;
+    background: rgba(255,255,255,.92);
+    z-index: 200; flex-direction: column;
+    align-items: center; justify-content: center; gap: 20px;
+  }
+  #loading-overlay.show { display: flex; }
+  .spinner {
+    width: 60px; height: 60px; border: 6px solid #ddd;
+    border-top-color: var(--blue); border-radius: 50%;
+    animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #loading-overlay p { font-size: 22px; font-weight: 600; color: var(--blue); }
+
+  /* ALERT OVERLAY */
+  #alert-overlay {
+    display: none; position: fixed; inset: 0;
+    z-index: 300; flex-direction: column;
+    align-items: center; justify-content: center;
+    padding: 30px;
+    animation: flash 0.5s ease;
+  }
+  #alert-overlay.show { display: flex; }
+  @keyframes flash { 0%,100%{opacity:1} 50%{opacity:.6} }
+  .alert-box {
+    background: #fff; border-radius: 20px;
+    padding: 36px 28px; text-align: center;
+    max-width: 380px; width: 100%;
+    box-shadow: 0 8px 40px rgba(0,0,0,.3);
+  }
+  .alert-icon { font-size: 64px; margin-bottom: 16px; }
+  .alert-title { font-size: 30px; font-weight: 800; margin-bottom: 10px; }
+  .alert-msg { font-size: 20px; line-height: 1.5; color: #444; margin-bottom: 24px; }
+
+  /* PRESCRIPTIONS PAGE */
+  #rx-list { margin-bottom: 16px; }
+  .rx-item {
+    background: var(--card); border-radius: var(--radius);
+    padding: 16px 20px; margin-bottom: 12px;
+    box-shadow: 0 2px 6px rgba(0,0,0,.07);
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+  }
+  .rx-info { flex: 1; }
+  .rx-name { font-size: 22px; font-weight: 700; }
+  .rx-detail { font-size: 16px; color: var(--muted); margin-top: 4px; }
+  .rx-delete {
+    background: none; border: none; cursor: pointer;
+    color: var(--red); font-size: 28px; padding: 0 4px; line-height: 1;
+  }
+  .empty-state { text-align: center; color: var(--muted); padding: 40px 20px; font-size: 18px; }
+
+  /* ADD RX FORM */
+  #add-rx-form { display: none; }
+  #add-rx-form.open { display: block; }
+  label { display: block; font-size: 17px; font-weight: 600; margin-bottom: 6px; margin-top: 14px; }
+  input, select, textarea {
+    width: 100%; padding: 14px 16px;
+    border: 2px solid #ccc; border-radius: 10px;
+    font-size: 20px; font-family: inherit;
+    background: #fff; color: var(--text);
+  }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--blue); }
+
+  /* CALENDAR PAGE */
+  .month-nav {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 16px;
+  }
+  .month-nav button {
+    background: none; border: 2px solid #ccc; border-radius: 10px;
+    padding: 8px 18px; font-size: 22px; cursor: pointer; font-weight: 700;
+  }
+  .month-nav h2 { font-size: 22px; }
+  .cal-grid {
+    display: grid; grid-template-columns: repeat(7, 1fr);
+    gap: 4px; margin-bottom: 20px;
+  }
+  .cal-day-name {
+    text-align: center; font-size: 13px; font-weight: 700; color: var(--muted); padding: 4px 0;
+  }
+  .cal-day {
+    aspect-ratio: 1; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px; font-weight: 600; cursor: pointer;
+    background: #e9e9e9; color: var(--text);
+    position: relative;
+  }
+  .cal-day.empty { background: transparent; cursor: default; }
+  .cal-day.today { border: 3px solid var(--blue); }
+  .cal-day.all-taken { background: var(--green); color: #fff; }
+  .cal-day.partial  { background: var(--yellow); color: #fff; }
+  .cal-day.missed   { background: #ffcdd2; color: var(--red); }
+  .cal-day.future   { opacity: .4; cursor: default; }
+  .day-detail { margin-top: 8px; }
+  .dose-row {
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--card); border-radius: 10px; padding: 12px 16px;
+    margin-bottom: 10px; box-shadow: 0 1px 4px rgba(0,0,0,.07);
+  }
+  .dose-row .pill-name { font-size: 18px; font-weight: 700; }
+  .dose-toggle {
+    display: flex; gap: 8px;
+  }
+  .dose-toggle button {
+    padding: 8px 16px; border: none; border-radius: 8px;
+    font-size: 16px; font-weight: 700; cursor: pointer;
+  }
+  .dose-taken  { background: var(--green); color: #fff; }
+  .dose-missed { background: #e0e0e0; color: #555; }
+  .dose-taken.active  { box-shadow: 0 0 0 3px #a5d6a7; }
+  .dose-missed.active { box-shadow: 0 0 0 3px #ef9a9a; }
+  #selected-date-label { font-size: 20px; font-weight: 700; margin-bottom: 14px; color: var(--blue); }
+
+  /* SETTINGS PAGE */
+  .settings-group { margin-bottom: 24px; }
+  .settings-group h3 { margin-bottom: 10px; color: var(--muted); font-size: 16px; text-transform: uppercase; letter-spacing: .5px; }
+  .settings-row {
+    background: var(--card); border-radius: var(--radius);
+    padding: 16px 20px; margin-bottom: 8px;
+    box-shadow: 0 1px 4px rgba(0,0,0,.06);
+  }
+
+  /* MISC */
+  .tag {
+    display: inline-block; padding: 4px 12px; border-radius: 20px;
+    font-size: 14px; font-weight: 700;
+  }
+  .tag-green { background: #e8f5e9; color: var(--green); }
+  .tag-red   { background: #ffebee; color: var(--red); }
+</style>
+</head>
+<body>
+
+<!-- ═══════════ LOADING ═══════════ -->
+<div id="loading-overlay">
+  <div class="spinner"></div>
+  <p>Analyzing pill…</p>
+</div>
+
+<!-- ═══════════ ALERT ═══════════ -->
+<div id="alert-overlay">
+  <div id="alert-bg" style="position:absolute;inset:0;background:rgba(198,40,40,.85)"></div>
+  <div class="alert-box" style="position:relative">
+    <div class="alert-icon" id="alert-icon">⚠️</div>
+    <div class="alert-title" id="alert-title">WARNING</div>
+    <div class="alert-msg" id="alert-msg"></div>
+    <button class="btn btn-red" onclick="closeAlert()">Dismiss</button>
+  </div>
+</div>
+
+<!-- ═══════════════ SCAN PAGE ═══════════════ -->
+<div id="page-scan" class="page active">
+  <div class="page-header">
+    <span style="font-size:32px">💊</span>
+    <h1>PillSnap</h1>
+  </div>
+
+  <div id="preview-wrap">
+    <div id="preview-placeholder">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+        <circle cx="12" cy="13" r="4"/>
+      </svg>
+      Take a photo or upload an image
+    </div>
+    <img id="preview-img" style="display:none" alt="pill preview">
+  </div>
+
+  <div class="btn-row" style="margin-bottom:12px">
+    <button class="btn btn-blue" onclick="openCamera()">📷 Camera</button>
+    <button class="btn btn-gray" onclick="document.getElementById('file-input').click()">🖼 Upload</button>
+  </div>
+  <input type="file" id="file-input" accept="image/*" style="display:none" onchange="handleFile(this)">
+  <input type="file" id="camera-input" accept="image/*" capture="environment" style="display:none" onchange="handleFile(this)">
+
+  <button class="btn btn-green" id="analyze-btn" style="display:none" onclick="analyzePill()">🔍 Identify Pill</button>
+
+  <!-- RESULT -->
+  <div id="result-card" class="card" style="display:none">
+    <div id="result-status" class="result-status"></div>
+    <div id="result-detail" class="result-detail"></div>
+    <div id="ai-raw" class="ai-raw" style="display:none"></div>
+    <button class="btn btn-green" id="log-btn" style="display:none;margin-top:16px" onclick="logDose()">✅ Log as Taken Today</button>
+    <button class="btn btn-gray" style="margin-top:10px" onclick="resetScan()">🔄 Scan Another</button>
+  </div>
+</div>
+
+<!-- ═══════════════ PRESCRIPTIONS PAGE ═══════════════ -->
+<div id="page-rx" class="page">
+  <div class="page-header">
+    <span style="font-size:32px">📋</span>
+    <h1>My Prescriptions</h1>
+  </div>
+
+  <div id="rx-list"></div>
+
+  <!-- ADD FORM TOGGLE -->
+  <button class="btn btn-blue" id="add-rx-toggle" onclick="toggleAddRx()">+ Add Prescription</button>
+
+  <div id="add-rx-form" class="card" style="margin-top:16px">
+    <h2 style="margin-bottom:4px">New Prescription</h2>
+    <label>Medication Name</label>
+    <input type="text" id="rx-name" placeholder="e.g. Lisinopril">
+    <label>Dosage</label>
+    <input type="text" id="rx-dosage" placeholder="e.g. 10mg">
+    <label>Frequency (how often per day)</label>
+    <select id="rx-freq">
+      <option value="1">Once daily</option>
+      <option value="2">Twice daily</option>
+      <option value="3">Three times daily</option>
+      <option value="4">Four times daily</option>
+    </select>
+    <label>Notes (optional)</label>
+    <input type="text" id="rx-notes" placeholder="e.g. Take with food">
+    <div class="btn-row" style="margin-top:18px">
+      <button class="btn btn-green" onclick="saveRx()">Save</button>
+      <button class="btn btn-gray" onclick="cancelAddRx()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════ CALENDAR PAGE ═══════════════ -->
+<div id="page-cal" class="page">
+  <div class="page-header">
+    <span style="font-size:32px">📅</span>
+    <h1>Dose Log</h1>
+  </div>
+
+  <div class="month-nav">
+    <button onclick="changeMonth(-1)">‹</button>
+    <h2 id="month-label"></h2>
+    <button onclick="changeMonth(1)">›</button>
+  </div>
+
+  <div class="cal-grid" id="cal-grid"></div>
+
+  <div class="card" id="day-panel" style="display:none">
+    <div id="selected-date-label"></div>
+    <div id="day-detail" class="day-detail"></div>
+  </div>
+</div>
+
+<!-- ═══════════════ SETTINGS PAGE ═══════════════ -->
+<div id="page-settings" class="page">
+  <div class="page-header">
+    <span style="font-size:32px">⚙️</span>
+    <h1>Settings</h1>
+  </div>
+
+  <div class="settings-group">
+    <h3>OpenAI API Key</h3>
+    <div class="settings-row">
+      <label for="api-key-input" style="margin:0 0 8px">API Key</label>
+      <input type="password" id="api-key-input" placeholder="sk-...">
+      <div class="btn-row" style="margin-top:12px">
+        <button class="btn btn-blue" onclick="saveApiKey()">Save Key</button>
+        <button class="btn btn-gray" onclick="testApiKey()">🧪 Test Key</button>
+      </div>
+      <p style="margin-top:10px;font-size:15px;color:var(--green);font-weight:600">🔒 Your key never leaves your browser. It is only sent directly to OpenAI from your device.</p>
+      <p id="key-status" style="margin-top:8px;font-size:16px;color:var(--muted)"></p>
+    </div>
+  </div>
+
+  <div class="settings-group">
+    <h3>Data</h3>
+    <div class="settings-row">
+      <button class="btn btn-red" onclick="clearAllData()">🗑 Clear All Data</button>
+      <p style="margin-top:10px;font-size:15px;color:var(--muted)">Deletes all prescriptions and dose logs. Cannot be undone.</p>
+    </div>
+  </div>
+
+  <div class="settings-group">
+    <h3>About</h3>
+    <div class="settings-row" style="font-size:17px;line-height:1.7;color:var(--muted)">
+      <strong style="color:var(--text)">PillSnap v1.0</strong><br>
+      AI pill identification uses OpenAI GPT-4o vision.<br>
+      All data stored locally on this device only.<br>
+      <span style="color:var(--red);font-weight:600">Not a substitute for medical advice.</span>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════ BOTTOM NAV ═══════════════ -->
+<nav>
+  <button class="active" onclick="showPage('scan', this)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+      <circle cx="12" cy="13" r="4"/>
+    </svg>
+    Scan
+  </button>
+  <button onclick="showPage('rx', this)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"/>
+      <rect x="9" y="3" width="6" height="4" rx="1"/>
+      <line x1="9" y1="12" x2="15" y2="12"/>
+      <line x1="9" y1="16" x2="13" y2="16"/>
+    </svg>
+    Prescriptions
+  </button>
+  <button onclick="showPage('cal', this)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/>
+      <line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+    </svg>
+    Log
+  </button>
+  <button onclick="showPage('settings', this)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <circle cx="12" cy="12" r="3"/>
+      <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/>
+    </svg>
+    Settings
+  </button>
+</nav>
+
+<!-- ═══════════════ AUDIO ═══════════════ -->
+<audio id="alert-sound" preload="auto">
+  <!-- inline beep via Web Audio API — no external file needed -->
+</audio>
+
+<script>
+// ═══════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════
+let currentImage = null;   // base64 data URL
+let lastMatchedRx = null;  // matched prescription object
+let calViewDate = new Date();
+let selectedCalDay = null;
+
+// ═══════════════════════════════════════════
+// STORAGE HELPERS
+// ═══════════════════════════════════════════
+const LS = {
+  get: (k, def = null) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : def; } catch { return def; } },
+  set: (k, v) => localStorage.setItem(k, JSON.stringify(v)),
+};
+
+function getRx()   { return LS.get('pillsnap_rx', []); }
+function saveRxList(list) { LS.set('pillsnap_rx', list); }
+function getLog()  { return LS.get('pillsnap_log', {}); }
+function saveLog(log) { LS.set('pillsnap_log', log); }
+function getApiKey() { return localStorage.getItem('pillsnap_apikey') || ''; }
+
+// ═══════════════════════════════════════════
+// NAVIGATION
+// ═══════════════════════════════════════════
+function showPage(name, btn) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+  document.getElementById('page-' + name).classList.add('active');
+  btn.classList.add('active');
+
+  if (name === 'rx')       renderRxList();
+  if (name === 'cal')      renderCalendar();
+  if (name === 'settings') loadSettingsUI();
+}
+
+// ═══════════════════════════════════════════
+// SCAN PAGE
+// ═══════════════════════════════════════════
+function openCamera() {
+  document.getElementById('camera-input').click();
+}
+
+function handleFile(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    currentImage = e.target.result;
+    const img = document.getElementById('preview-img');
+    img.src = currentImage;
+    img.style.display = 'block';
+    document.getElementById('preview-placeholder').style.display = 'none';
+    document.getElementById('analyze-btn').style.display = 'block';
+    document.getElementById('result-card').style.display = 'none';
+  };
+  reader.readAsDataURL(file);
+  input.value = '';
+}
+
+function resetScan() {
+  currentImage = null;
+  lastMatchedRx = null;
+  document.getElementById('preview-img').style.display = 'none';
+  document.getElementById('preview-placeholder').style.display = 'block';
+  document.getElementById('analyze-btn').style.display = 'none';
+  document.getElementById('result-card').style.display = 'none';
+}
+
+async function analyzePill() {
+  if (!currentImage) return;
+
+  const key = getApiKey();
+  if (!key) {
+    showAlert('⚙️', 'API Key Missing', 'Please go to Settings and enter your OpenAI API key first.', false);
+    return;
+  }
+
+  const rxList = getRx();
+  if (rxList.length === 0) {
+    showAlert('📋', 'No Prescriptions', 'Please add your prescriptions in the Prescriptions tab first.', false);
+    return;
+  }
+
+  setLoading(true);
+
+  try {
+    const rxSummary = rxList.map((r, i) => `${i+1}. ${r.name} ${r.dosage}`).join('\n');
+    const prompt = `You are a medication identification assistant. Analyze this image of a pill bottle label or loose pill.
+
+Extract and return ONLY a JSON object with these exact fields:
+{
+  "identified_name": "medication name you see (or 'unknown')",
+  "identified_dosage": "dosage you see (or 'unknown')",
+  "identified_expiration": "expiration date if visible (or 'not visible')",
+  "confidence": "high | medium | low",
+  "notes": "any important observations"
+}
+
+The user's prescription list is:
+${rxSummary}
+
+Return ONLY valid JSON, no markdown, no extra text.`;
+
+    const response = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${key}`,
+      },
+      body: JSON.stringify({
+        model: 'gpt-4o',
+        max_tokens: 400,
+        messages: [{
+          role: 'user',
+          content: [
+            { type: 'text', text: prompt },
+            { type: 'image_url', image_url: { url: currentImage, detail: 'high' } },
+          ],
+        }],
+      }),
+    });
+
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({}));
+      throw new Error(err.error?.message || `API error ${response.status}`);
+    }
+
+    const data = await response.json();
+    const raw = data.choices[0].message.content.trim();
+
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      const match = raw.match(/\{[\s\S]*\}/);
+      if (match) parsed = JSON.parse(match[0]);
+      else throw new Error('Could not parse AI response');
+    }
+
+    setLoading(false);
+    showResult(parsed, rxList);
+
+  } catch (err) {
+    setLoading(false);
+    showAlert('❌', 'Analysis Failed', err.message || 'Please check your API key and internet connection.', false);
+  }
+}
+
+function showResult(parsed, rxList) {
+  const name = (parsed.identified_name || '').toLowerCase().trim();
+  const dosage = (parsed.identified_dosage || '').toLowerCase().trim();
+
+  let matched = null;
+  let matchScore = 0;
+
+  for (const rx of rxList) {
+    const rxName = rx.name.toLowerCase();
+    const rxDose = rx.dosage.toLowerCase();
+    let score = 0;
+    if (name !== 'unknown' && name.includes(rxName.split(' ')[0])) score += 2;
+    if (name !== 'unknown' && rxName.includes(name.split(' ')[0])) score += 2;
+    if (dosage !== 'unknown' && dosage.replace(/\s/g,'') === rxDose.replace(/\s/g,'')) score += 2;
+    if (score > matchScore) { matchScore = score; matched = rx; }
+  }
+
+  lastMatchedRx = matched;
+
+  const card = document.getElementById('result-card');
+  card.style.display = 'block';
+
+  const statusEl = document.getElementById('result-status');
+  const detailEl = document.getElementById('result-detail');
+  const rawEl    = document.getElementById('ai-raw');
+  const logBtn   = document.getElementById('log-btn');
+
+  const expLine = parsed.identified_expiration !== 'not visible'
+    ? `<br><span style="color:var(--yellow)">⏰ Expiration: ${parsed.identified_expiration}</span>`
+    : '';
+
+  if (name === 'unknown') {
+    statusEl.className = 'result-status status-wrong';
+    statusEl.textContent = '❓ Could Not Identify';
+    detailEl.innerHTML = `Could not read the pill clearly. Try a brighter photo or closer shot.`;
+    logBtn.style.display = 'none';
+    triggerAlert('wrong');
+  } else if (matched && matchScore >= 2) {
+    statusEl.className = 'result-status status-ok';
+    statusEl.textContent = '✅ CORRECT PILL';
+    detailEl.innerHTML = `
+      <strong>${parsed.identified_name}</strong> ${parsed.identified_dosage}<br>
+      Matches: <span class="tag tag-green">${matched.name} ${matched.dosage}</span>
+      ${expLine}
+      ${parsed.notes ? `<br><br>Note: ${parsed.notes}` : ''}
+    `;
+    logBtn.style.display = 'block';
+  } else if (matched && matchScore < 2) {
+    statusEl.className = 'result-status status-wrong';
+    statusEl.textContent = '⚠️ WRONG PILL';
+    detailEl.innerHTML = `
+      <strong>Scanned:</strong> ${parsed.identified_name} ${parsed.identified_dosage}<br>
+      <strong>Expected:</strong> ${matched.name} ${matched.dosage}<br>
+      <span style="color:var(--red);font-weight:700">Dosage or name mismatch!</span>
+      ${expLine}
+    `;
+    logBtn.style.display = 'none';
+    triggerAlert('wrong');
+  } else {
+    statusEl.className = 'result-status status-miss';
+    statusEl.textContent = '🚫 NOT IN YOUR LIST';
+    detailEl.innerHTML = `
+      <strong>${parsed.identified_name}</strong> ${parsed.identified_dosage}<br>
+      This medication is <strong>not</strong> in your prescription list.
+      ${expLine}
+    `;
+    logBtn.style.display = 'none';
+    triggerAlert('missing');
+  }
+
+  rawEl.textContent = `AI confidence: ${parsed.confidence || 'n/a'} | ${parsed.notes || ''}`;
+  rawEl.style.display = 'block';
+
+  card.scrollIntoView({ behavior: 'smooth' });
+}
+
+function logDose() {
+  if (!lastMatchedRx) return;
+  const today = todayKey();
+  const log = getLog();
+  if (!log[today]) log[today] = {};
+  log[today][lastMatchedRx.id] = 'taken';
+  saveLog(log);
+  document.getElementById('log-btn').textContent = '✅ Logged!';
+  document.getElementById('log-btn').disabled = true;
+}
+
+// ═══════════════════════════════════════════
+// PRESCRIPTIONS
+// ═══════════════════════════════════════════
+function renderRxList() {
+  const list = getRx();
+  const el = document.getElementById('rx-list');
+  if (list.length === 0) {
+    el.innerHTML = '<div class="empty-state">No prescriptions yet.<br>Add one below.</div>';
+    return;
+  }
+  el.innerHTML = list.map(rx => `
+    <div class="rx-item">
+      <div class="rx-info">
+        <div class="rx-name">${esc(rx.name)}</div>
+        <div class="rx-detail">${esc(rx.dosage)} &bull; ${freqLabel(rx.freq)}</div>
+        ${rx.notes ? `<div class="rx-detail" style="margin-top:2px;font-style:italic">${esc(rx.notes)}</div>` : ''}
+      </div>
+      <button class="rx-delete" onclick="deleteRx('${rx.id}')" aria-label="Delete">×</button>
+    </div>
+  `).join('');
+}
+
+function freqLabel(f) {
+  return { '1': 'Once daily', '2': 'Twice daily', '3': '3× daily', '4': '4× daily' }[f] || f;
+}
+
+function toggleAddRx() {
+  const form = document.getElementById('add-rx-form');
+  form.classList.toggle('open');
+  if (form.classList.contains('open')) {
+    document.getElementById('rx-name').focus();
+    document.getElementById('add-rx-toggle').style.display = 'none';
+  }
+}
+
+function cancelAddRx() {
+  document.getElementById('add-rx-form').classList.remove('open');
+  document.getElementById('add-rx-toggle').style.display = 'block';
+  clearRxForm();
+}
+
+function clearRxForm() {
+  ['rx-name','rx-dosage','rx-notes'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('rx-freq').value = '1';
+}
+
+function saveRx() {
+  const name   = document.getElementById('rx-name').value.trim();
+  const dosage = document.getElementById('rx-dosage').value.trim();
+  const freq   = document.getElementById('rx-freq').value;
+  const notes  = document.getElementById('rx-notes').value.trim();
+
+  if (!name || !dosage) {
+    alert('Please enter medication name and dosage.');
+    return;
+  }
+
+  const list = getRx();
+  list.push({ id: Date.now().toString(), name, dosage, freq, notes });
+  saveRxList(list);
+  cancelAddRx();
+  renderRxList();
+}
+
+function deleteRx(id) {
+  if (!confirm('Remove this prescription?')) return;
+  const list = getRx().filter(r => r.id !== id);
+  saveRxList(list);
+  renderRxList();
+}
+
+// ═══════════════════════════════════════════
+// CALENDAR
+// ═══════════════════════════════════════════
+function todayKey() {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+}
+function dateKey(y, m, d) { return `${y}-${pad(m+1)}-${pad(d)}`; }
+function pad(n) { return String(n).padStart(2,'0'); }
+
+function changeMonth(delta) {
+  calViewDate = new Date(calViewDate.getFullYear(), calViewDate.getMonth() + delta, 1);
+  renderCalendar();
+}
+
+function renderCalendar() {
+  const y = calViewDate.getFullYear();
+  const m = calViewDate.getMonth();
+  const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  document.getElementById('month-label').textContent = `${months[m]} ${y}`;
+
+  const grid = document.getElementById('cal-grid');
+  const days = ['Su','Mo','Tu','We','Th','Fr','Sa'];
+  const log = getLog();
+  const rxList = getRx();
+  const today = todayKey();
+  const todayDate = new Date(); todayDate.setHours(0,0,0,0);
+
+  let html = days.map(d => `<div class="cal-day-name">${d}</div>`).join('');
+
+  const firstDay = new Date(y, m, 1).getDay();
+  const daysInMonth = new Date(y, m+1, 0).getDate();
+
+  for (let i = 0; i < firstDay; i++) html += `<div class="cal-day empty"></div>`;
+
+  for (let d = 1; d <= daysInMonth; d++) {
+    const key = dateKey(y, m, d);
+    const cellDate = new Date(y, m, d);
+    const isToday = key === today;
+    const isFuture = cellDate > todayDate;
+    const dayLog = log[key] || {};
+
+    let cls = 'cal-day';
+    if (isToday)  cls += ' today';
+    if (isFuture) cls += ' future';
+    else if (rxList.length > 0) {
+      const takenCount = rxList.filter(r => dayLog[r.id] === 'taken').length;
+      const missCount  = rxList.filter(r => dayLog[r.id] === 'missed').length;
+      if (takenCount === rxList.length)         cls += ' all-taken';
+      else if (takenCount > 0 || missCount > 0) cls += ' partial';
+    }
+
+    const clickable = !isFuture ? `onclick="selectDay('${key}')"` : '';
+    html += `<div class="${cls}" ${clickable}>${d}</div>`;
+  }
+
+  grid.innerHTML = html;
+
+  if (selectedCalDay) selectDay(selectedCalDay);
+}
+
+function selectDay(key) {
+  selectedCalDay = key;
+  const rxList = getRx();
+  const log = getLog();
+  const dayLog = log[key] || {};
+
+  const panel = document.getElementById('day-panel');
+  const label = document.getElementById('selected-date-label');
+  const detail = document.getElementById('day-detail');
+
+  const [y, m, d] = key.split('-').map(Number);
+  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  label.textContent = `${months[m-1]} ${d}, ${y}`;
+
+  if (rxList.length === 0) {
+    detail.innerHTML = '<p style="color:var(--muted)">No prescriptions added yet.</p>';
+  } else {
+    detail.innerHTML = rxList.map(rx => {
+      const status = dayLog[rx.id] || '';
+      return `
+        <div class="dose-row">
+          <div class="pill-name">${esc(rx.name)}<br><small style="font-weight:400;color:var(--muted)">${esc(rx.dosage)}</small></div>
+          <div class="dose-toggle">
+            <button class="dose-taken ${status==='taken'?'active':''}"
+              onclick="toggleDose('${key}','${rx.id}','taken')">✓</button>
+            <button class="dose-missed ${status==='missed'?'active':''}"
+              onclick="toggleDose('${key}','${rx.id}','missed')">✗</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  panel.style.display = 'block';
+}
+
+function toggleDose(dateKey, rxId, status) {
+  const log = getLog();
+  if (!log[dateKey]) log[dateKey] = {};
+  const current = log[dateKey][rxId];
+  log[dateKey][rxId] = current === status ? '' : status;
+  saveLog(log);
+  renderCalendar();
+}
+
+// ═══════════════════════════════════════════
+// SETTINGS
+// ═══════════════════════════════════════════
+function loadSettingsUI() {
+  const key = getApiKey();
+  const input = document.getElementById('api-key-input');
+  const status = document.getElementById('key-status');
+  if (key) {
+    input.value = key;
+    status.textContent = '✅ Key saved';
+  } else {
+    status.textContent = 'No key saved yet';
+  }
+}
+
+function saveApiKey() {
+  const key = document.getElementById('api-key-input').value.trim();
+  if (!key) { alert('Please enter an API key.'); return; }
+  localStorage.setItem('pillsnap_apikey', key);
+  document.getElementById('key-status').textContent = '✅ Key saved!';
+}
+
+async function testApiKey() {
+  const key = document.getElementById('api-key-input').value.trim();
+  if (!key) { alert('Enter an API key first.'); return; }
+  const status = document.getElementById('key-status');
+  status.style.color = 'var(--muted)';
+  status.textContent = '⏳ Testing…';
+  try {
+    const res = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` },
+      body: JSON.stringify({
+        model: 'gpt-4o',
+        max_tokens: 10,
+        messages: [{ role: 'user', content: "Say 'API works'" }],
+      }),
+    });
+    if (res.ok) {
+      status.style.color = 'var(--green)';
+      status.textContent = '✅ API key works!';
+    } else {
+      const err = await res.json().catch(() => ({}));
+      status.style.color = 'var(--red)';
+      status.textContent = '❌ ' + (err.error?.message || `Error ${res.status}`);
+    }
+  } catch {
+    status.style.color = 'var(--red)';
+    status.textContent = '❌ Network error — check your internet connection.';
+  }
+}
+
+function clearAllData() {
+  if (!confirm('This will delete ALL prescriptions and dose logs. Are you sure?')) return;
+  localStorage.removeItem('pillsnap_rx');
+  localStorage.removeItem('pillsnap_log');
+  alert('All data cleared.');
+}
+
+// ═══════════════════════════════════════════
+// LOADING + ALERT
+// ═══════════════════════════════════════════
+function setLoading(show) {
+  document.getElementById('loading-overlay').classList.toggle('show', show);
+}
+
+function triggerAlert(type) {
+  if (type === 'wrong') {
+    showAlert('⚠️', 'WRONG PILL', 'This does NOT match your prescription. Do not take this medication!', true);
+  } else if (type === 'missing') {
+    showAlert('❓', 'NOT IN YOUR LIST', 'This medication is not in your prescription list. Please verify with your doctor.', true);
+  }
+}
+
+function showAlert(icon, title, msg, playSound) {
+  document.getElementById('alert-icon').textContent = icon;
+  document.getElementById('alert-title').textContent = title;
+  document.getElementById('alert-msg').textContent = msg;
+
+  const bg = document.getElementById('alert-bg');
+  const isError = title.includes('WRONG') || title.includes('NOT IN');
+  bg.style.background = isError ? 'rgba(198,40,40,.85)' : 'rgba(21,101,192,.85)';
+
+  document.getElementById('alert-overlay').classList.add('show');
+
+  if (playSound) playAlertSound();
+}
+
+function closeAlert() {
+  document.getElementById('alert-overlay').classList.remove('show');
+}
+
+function playAlertSound() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    for (let i = 0; i < 3; i++) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.type = 'square';
+      osc.frequency.value = 880;
+      gain.gain.setValueAtTime(0.3, ctx.currentTime + i * 0.35);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.35 + 0.25);
+      osc.start(ctx.currentTime + i * 0.35);
+      osc.stop(ctx.currentTime + i * 0.35 + 0.25);
+    }
+  } catch (e) { /* audio blocked — silent */ }
+}
+
+// ═══════════════════════════════════════════
+// UTILS
+// ═══════════════════════════════════════════
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ═══════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════
+(function init() {
+  // Prompt for key on first launch
+  if (!getApiKey()) {
+    setTimeout(() => {
+      showAlert('👋', 'Welcome to PillSnap', 'Go to Settings to enter your OpenAI API key before scanning.', false);
+    }, 600);
+  }
+})();
+</script>
+</body>
+</html>
